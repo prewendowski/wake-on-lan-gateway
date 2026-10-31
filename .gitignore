@@ -1,0 +1,37 @@
+# Secrets and private configuration
+config.h
+config.hpp
+config.private.h
+config.conf
+config.conf.dist
+secrets/
+*.pem
+*.key
+*.crt
+.env
+.env.*
+
+# Build artifacts
+build/
+cmake-build-*/
+*.o
+*.obj
+*.a
+*.so
+*.dll
+*.elf
+*.bin
+*.uf2
+*.hex
+*.map
+
+# Tool and IDE directories
+.vscode/
+.idea/
+.cache/
+compile_commands.json
+
+# System junk
+.DS_Store
+Thumbs.db
+*:Zone.Identifier

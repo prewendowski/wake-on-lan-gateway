@@ -1,0 +1,5 @@
+#pragma once
+
+namespace tls {
+inline constexpr unsigned char ca_pem[] = R"CA(@FIRMWARE_CA_PEM@)CA";
+}

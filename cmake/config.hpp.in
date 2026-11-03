@@ -1,0 +1,28 @@
+#pragma once
+
+namespace config {
+
+inline constexpr const char* gateway_id = "YOUR_GATEWAY_ID";
+inline constexpr const char* build_version = "0.0.1";
+struct WifiNetwork {
+    const char* ssid;
+    const char* password;
+};
+
+inline constexpr WifiNetwork wifi_networks[] = {
+    {"", ""},
+    {"", ""},
+    {"", ""},
+};
+
+inline constexpr const char* broker_host = "broker.example.invalid";
+inline constexpr unsigned broker_port = 8883;
+inline constexpr bool mqtt_enabled = false;
+inline constexpr const char* mqtt_username = "YOUR_MQTT_USERNAME";
+inline constexpr const char* mqtt_password = "";
+inline constexpr const char* tls_server_name = "YOUR_TLS_SERVER_NAME";
+inline constexpr const char* ntp_server = "pool.ntp.org";
+inline constexpr const char* target_id = "YOUR_TARGET_ID";
+inline constexpr const char* target_mac = "AA:BB:CC:DD:EE:FF";
+
+}

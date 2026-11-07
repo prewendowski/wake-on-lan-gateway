@@ -1,6 +1,13 @@
 cmake_minimum_required(VERSION 3.16)
 
+if (NOT DEFINED ENV{PICO_SDK_PATH} OR NOT EXISTS "$ENV{PICO_SDK_PATH}/external/pico_sdk_import.cmake")
+    message(FATAL_ERROR "PICO_SDK_PATH must point to an initialized Pico SDK checkout (version 2.3.1 or newer).")
+endif()
 include($ENV{PICO_SDK_PATH}/external/pico_sdk_import.cmake)
+
+if (PICO_SDK_VERSION_STRING VERSION_LESS "2.3.1")
+    message(FATAL_ERROR "This project requires Pico SDK 2.3.1 or newer; found ${PICO_SDK_VERSION_STRING}")
+endif()
 
 project(wake_on_lan_gateway LANGUAGES C CXX ASM)
 
@@ -17,6 +24,9 @@ add_executable(firmware
 
 if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/include/config.hpp")
     message(FATAL_ERROR "include/config.hpp must not exist in the source tree; run scripts/generate_config.py to produce build/generated/config.hpp")
+endif()
+if (NOT EXISTS "${CMAKE_CURRENT_BINARY_DIR}/generated/config.hpp")
+    message(FATAL_ERROR "Generate configuration first: python3 scripts/generate_config.py --output ${CMAKE_CURRENT_BINARY_DIR}/generated/config.hpp")
 endif()
 set(FIRMWARE_CA_FILE "${CMAKE_CURRENT_SOURCE_DIR}/secrets/ca.crt" CACHE FILEPATH "Local CA certificate")
 file(READ "${FIRMWARE_CA_FILE}" FIRMWARE_CA_PEM)

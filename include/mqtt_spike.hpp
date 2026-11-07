@@ -2,8 +2,12 @@
 
 #include "ca_cert.hpp"
 #include "config.hpp"
+#include "command_event.hpp"
+#include "dispatch.hpp"
+#include "message_assembly.hpp"
 #include "network.hpp"
 #include "tls_time.hpp"
+#include "udp_sender.hpp"
 
 #include <lwip/apps/mqtt.h>
 #include <lwip/apps/mqtt_priv.h>
@@ -26,6 +30,75 @@ inline absolute_time_t deadline = nil_time;
 inline absolute_time_t status_at = nil_time;
 inline absolute_time_t clock_deadline = nil_time;
 inline mqtt_connect_client_info_t connection_info = {};
+inline message_assembly::Buffer incoming;
+
+inline void event_result(void*, err_t result) {
+    app_log::write<app_log::Level::info>("event=EVENT_PUBLISH_ACK code=%d\n", result);
+}
+
+inline void publish_event(const command::ParsedCommand& parsed, const char* status, const char* code) {
+    char payload[640] = {};
+    const int length = command_event::encode(parsed, config::gateway_id, status, code, payload, sizeof(payload));
+    if (length < 0) {
+        app_log::write<app_log::Level::error>("event=EVENT_NOT_PUBLISHED reason=UNRECOVERABLE_FIELDS\n");
+        return;
+    }
+    char topic[128] = {};
+    const int topic_length = std::snprintf(topic, sizeof(topic), "ddcp/v1/gateways/%s/events", config::gateway_id);
+    if (topic_length <= 0 || static_cast<std::size_t>(topic_length) >= sizeof(topic)) return;
+    const err_t result = mqtt_publish(client, topic, payload, length, 1, 0, event_result, nullptr);
+    app_log::write<app_log::Level::info>("event=EVENT_PUBLISH command_id=%s code=%d\n", parsed.command_id, result);
+}
+
+inline void incoming_publish(void*, const char* topic, u32_t total) {
+    incoming.reset();
+    char expected_topic[128] = {};
+    const int length = std::snprintf(expected_topic, sizeof(expected_topic),
+                                    "ddcp/v1/gateways/%s/commands", config::gateway_id);
+    if (length <= 0 || static_cast<std::size_t>(length) >= sizeof(expected_topic) ||
+        topic == nullptr || std::strcmp(topic, expected_topic) != 0) return;
+    if (!incoming.begin(total)) {
+        app_log::write<app_log::Level::error>("event=COMMAND_REJECTED reason=%s total=%lu\n",
+            total > command::max_message_bytes ? "COMMAND_OVERSIZE" : "INVALID_PAYLOAD",
+            static_cast<unsigned long>(total));
+    }
+}
+
+inline void incoming_data(void*, const u8_t* data, u16_t length, u8_t flags) {
+    if (!incoming.active) return;
+    const auto assembled = incoming.append(data, length, (flags & MQTT_DATA_FLAG_LAST) != 0);
+    if (assembled == message_assembly::Result::pending) return;
+    if (assembled == message_assembly::Result::rejected) {
+        app_log::write<app_log::Level::error>("event=COMMAND_REJECTED reason=INVALID_PAYLOAD\n");
+        return;
+    }
+    command::ParsedCommand parsed;
+    const auto result = command::parse(incoming.data, incoming.used, parsed);
+    if (result != command::ParseResult::ok) {
+        app_log::write<app_log::Level::error>("event=COMMAND_REJECTED reason=%s\n",
+                                             dispatch::rejected_for(result).result_code);
+        publish_event(parsed, "REJECTED", dispatch::rejected_for(result).result_code);
+        return;
+    }
+    app_log::write<app_log::Level::info>("event=COMMAND_RECEIVED command_id=%s\n", parsed.command_id);
+    const validation::Allowlist allowlist{{{config::target_id, config::target_mac}}, 1};
+    const auto decision = validation::decide(parsed, config::gateway_id, allowlist);
+    std::uint8_t packet[wol::packet_size] = {};
+    const auto event = dispatch::handle(decision, packet);
+    if (decision.code != validation::DecisionCode::ok) {
+        app_log::write<app_log::Level::info>("event=COMMAND_REJECTED command_id=%s reason=%s\n",
+                                             parsed.command_id, event.result_code);
+        publish_event(parsed, "REJECTED", event.result_code);
+        return;
+    }
+    app_log::write<app_log::Level::info>("event=COMMAND_DISPATCHED command_id=%s bytes=%zu\n",
+                                         parsed.command_id, sizeof(packet));
+    const err_t sent = udp_sender::send(packet);
+    const auto sent_event = dispatch::send_result(sent == ERR_OK);
+    app_log::write<app_log::Level::info>("event=%s command_id=%s code=%d\n", sent_event.status,
+                                         parsed.command_id, sent);
+    publish_event(parsed, sent_event.status, sent_event.result_code);
+}
 
 inline void tls_debug(void*, int level, const char*, int line, const char* message) {
     if (level <= 2)
@@ -47,6 +120,7 @@ inline void subscription_result(void*, err_t result) {
 }
 
 inline void connection_result(mqtt_client_t* connected_client, void*, mqtt_connection_status_t status) {
+    incoming.reset();
     pending = false;
     subscribed = false;
     subscription_pending = false;
@@ -56,13 +130,17 @@ inline void connection_result(mqtt_client_t* connected_client, void*, mqtt_conne
     } else {
         app_log::write<app_log::Level::error>("event=MQTT_CONNECTION status=%d\n", static_cast<int>(status));
     }
-    if (status == MQTT_CONNECT_ACCEPTED && connected_client->conn != nullptr) {
-        auto* context = static_cast<mbedtls_ssl_context*>(altcp_tls_context(connected_client->conn));
+    if (status != MQTT_CONNECT_ACCEPTED) network::dns_state.resolved = false;
+    if (status == MQTT_CONNECT_ACCEPTED) {
+        auto* context = connected_client->conn != nullptr
+            ? static_cast<mbedtls_ssl_context*>(altcp_tls_context(connected_client->conn)) : nullptr;
         const auto flags = context != nullptr ? mbedtls_ssl_get_verify_result(context) : 0xffffffffU;
         if (flags != 0) {
             app_log::write<app_log::Level::error>("event=TLS_VERIFY_FAILED flags=%lu\n",
                                                   static_cast<unsigned long>(flags));
             mqtt_disconnect(connected_client);
+            network::dns_state.resolved = false;
+            retry_at = make_timeout_time_ms(180000);
             return;
         }
         app_log::write<app_log::Level::info>("event=TLS_READY version=%s cipher=%s verify_flags=0\n",
@@ -73,6 +151,8 @@ inline void connection_result(mqtt_client_t* connected_client, void*, mqtt_conne
 }
 
 inline void disconnect() {
+    incoming.reset();
+    network::dns_state.resolved = false;
     if (client != nullptr) mqtt_disconnect(client);
     pending = false;
     subscribed = false;
@@ -151,7 +231,10 @@ inline void tick() {
             return;
         }
     }
-    if (client == nullptr) client = mqtt_client_new();
+    if (client == nullptr) {
+        client = mqtt_client_new();
+        if (client != nullptr) mqtt_set_inpub_callback(client, incoming_publish, incoming_data, nullptr);
+    }
     if (client == nullptr) {
         app_log::write<app_log::Level::error>("event=MQTT_ALLOC_FAILED\n");
         return;
@@ -168,6 +251,7 @@ inline void tick() {
                                              config::broker_port, connection_result, nullptr, &connection_info);
     if (result != ERR_OK) {
         pending = false;
+        network::dns_state.resolved = false;
         app_log::write<app_log::Level::error>("event=MQTT_START_FAILED code=%d\n", result);
         return;
     }

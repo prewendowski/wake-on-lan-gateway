@@ -1,8 +1,27 @@
 import argparse
 import configparser
-import json
+import os
+import tempfile
 from pathlib import Path
 import re
+
+
+def cpp_string(value):
+    if "\0" in value:
+        raise ValueError("Configuration fields must not contain NUL")
+    encoded = []
+    for byte in value.encode("utf-8"):
+        if 32 <= byte <= 126 and byte not in (34, 92):
+            encoded.append(chr(byte))
+        else:
+            encoded.append("\\" + format(byte, "03o"))
+    return '"' + "".join(encoded) + '"'
+
+
+def validate_id(value):
+    if not 1 <= len(value) <= 64 or any(
+            ord(c) < 32 or ord(c) > 126 or c in "/+#" for c in value):
+        raise ValueError("IDs must be 1-64 printable ASCII characters without /+#")
 
 
 def replace_once(pattern, replacement, text, what):
@@ -25,11 +44,11 @@ def generate(source, template):
     for section in sections:
         ssid = config[section]["ssid"]
         password = config[section]["password"]
-        if len(ssid.encode("utf-8")) > 32 or len(password.encode("utf-8")) > 63:
-            raise ValueError("Wi-Fi field exceeds supported length")
+        if not ssid or len(ssid.encode("utf-8")) > 32 or len(password.encode("utf-8")) > 63:
+            raise ValueError("Wi-Fi SSID is empty or a field exceeds supported length")
         if "\0" in ssid or "\0" in password:
             raise ValueError("Wi-Fi fields must not contain NUL")
-        networks.append("    {" + json.dumps(ssid) + ", " + json.dumps(password) + "},")
+        networks.append("    {" + cpp_string(ssid) + ", " + cpp_string(password) + "},")
     while len(networks) < 3:
         networks.append('    {"", ""},')
     result = replace_once(
@@ -49,10 +68,20 @@ def generate(source, template):
         "tls_server_name": config.get("broker", "tls_server_name", fallback=host),
         "ntp_server": config.get("broker", "ntp_server", fallback="pool.ntp.org"),
     }
+    validate_id(fields["gateway_id"])
+    validate_id(fields["target_id"])
+    if not re.fullmatch(r"[0-9a-fA-F]{2}(?:[:-][0-9a-fA-F]{2}){5}", fields["target_mac"]):
+        raise ValueError("Invalid wired MAC")
+    for field in ("broker_host", "tls_server_name", "ntp_server"):
+        if not fields[field] or any(ord(c) <= 32 or ord(c) >= 127 for c in fields[field]):
+            raise ValueError("Invalid server name")
+    if config.getboolean("broker", "mqtt_enabled", fallback=False) and (
+            not fields["mqtt_username"] or not fields["mqtt_password"]):
+        raise ValueError("Enabled MQTT requires credentials")
     for field, value in fields.items():
         result = replace_once(
             r"(inline constexpr const char\* " + field + r" = )[^;]+;",
-            lambda match: match[1] + json.dumps(value) + ";",
+            lambda match: match[1] + cpp_string(value) + ";",
             result,
             field,
         )
@@ -96,9 +125,17 @@ def main():
     except (ValueError, KeyError, configparser.Error, OSError):
         raise SystemExit("Invalid local configuration; private header not generated") from None
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.touch(mode=0o600, exist_ok=True)
-    output_path.chmod(0o600)
-    output_path.write_text(result)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=output_path.parent,
+                                         prefix=".config-", delete=False) as stream:
+            temporary = Path(stream.name)
+            os.chmod(temporary, 0o600)
+            stream.write(result)
+        os.replace(temporary, output_path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
     print("Private configuration generated; credentials omitted.")
 
 

@@ -30,6 +30,9 @@ cmake-build-*/
 .idea/
 .cache/
 compile_commands.json
+__pycache__/
+*.pyc
+build-*/
 
 # System junk
 .DS_Store

@@ -21,6 +21,7 @@ int main() {
         app_log::write<app_log::Level::info>("event=WOL_PACKET_READY bytes=%zu\n", wol::packet_size);
     } else {
         app_log::write<app_log::Level::error>("event=INVALID_TARGET_MAC\n");
+        for (;;) sleep_ms(1000);
     }
 
     tls_time::initialize();

@@ -1,0 +1,11 @@
+{
+  "host": "broker.example.invalid",
+  "port": 8883,
+  "ca_file": "secrets/ca.crt",
+  "username": "example_client",
+  "password": "",
+  "client_id": "example_client",
+  "gateway_id": "YOUR_GATEWAY_ID",
+  "target_id": "YOUR_TARGET_ID",
+  "target_mac": "02:00:00:00:00:01"
+}

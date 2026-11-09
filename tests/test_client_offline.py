@@ -13,7 +13,7 @@ import command_client
 
 
 def main():
-    for scenario in ("success", "timeout", "wrong_id", "retained", "connack_denied", "suback_denied",
+    for scenario in ("success", "failed_event", "rejected_event", "timeout", "wrong_id", "retained", "connack_denied", "suback_denied",
                      "wrong_target", "bool_schema", "duplicate_suback", "subscribe_error", "publish_error"):
         published = []
         timeline = []
@@ -53,6 +53,10 @@ def main():
                 if not published or scenario in ("timeout", "publish_error"):
                     return
                 event = dict(published[-1], status="MAGIC_PACKET_SENT", result_code="OK")
+                if scenario == "failed_event":
+                    event.update(status="FAILED", result_code="NETWORK_ERROR")
+                if scenario == "rejected_event":
+                    event.update(status="REJECTED", result_code="UNKNOWN_TARGET")
                 if scenario == "wrong_target":
                     event["target_id"] = "other"
                 if scenario == "bool_schema":
@@ -85,12 +89,14 @@ def main():
                     contextlib.redirect_stdout(output):
                 code = command_client.main()
             result = json.loads(output.getvalue())
-            assert code == (0 if scenario in ("success", "duplicate_suback") else 2)
-            assert result["status"] == ("MAGIC_PACKET_SENT" if scenario in ("success", "duplicate_suback") else "UNKNOWN")
+            statuses = {"success": "MAGIC_PACKET_SENT", "duplicate_suback": "MAGIC_PACKET_SENT",
+                        "failed_event": "FAILED", "rejected_event": "REJECTED"}
+            assert code == (0 if scenario in statuses else 2)
+            assert result["status"] == statuses.get(scenario, "UNKNOWN")
             assert len(published) <= 1
             assert "password" not in output.getvalue()
             print(scenario + " PASS")
-    print("PASS: eleven offline client scenarios; no network, no application retry")
+    print("PASS: thirteen offline client scenarios; no network, no application retry")
 
 
 if __name__ == "__main__":

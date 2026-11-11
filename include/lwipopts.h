@@ -49,9 +49,10 @@
 
 #include <stdint.h>
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
-void firmware_set_time(uint32_t seconds);
+	void firmware_set_time(uint32_t seconds);
 #ifdef __cplusplus
 }
 #endif

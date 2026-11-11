@@ -1,7 +1,13 @@
 # Wake-on-LAN Gateway
 
-Wake a wired computer through MQTT using a Raspberry Pi Pico 2 W. The firmware
-uses C++23, the Raspberry Pi Pico SDK, lwIP and mbedTLS.
+Wake a wired computer remotely through MQTT using a Raspberry Pi Pico 2 W.
+
+## Overview
+
+This gateway bridges MQTT requests to Wake-on-LAN broadcasts, allowing a client
+to wake a computer without being on the same local network. The firmware uses
+C++23, the Raspberry Pi Pico SDK, lwIP and mbedTLS; a Python client sends
+requests and reports their results.
 
 An MQTT client publishes a wake command to a broker over TLS. The Pico connects
 to the same broker over TLS, checks the command against its configured gateway
@@ -9,6 +15,17 @@ and single target, and sends a 102-byte Wake-on-LAN magic packet as a UDP
 broadcast on port 9. The target must be reachable by broadcast from the Pico's
 Wi-Fi network. A packet-sent event reports that the network stack accepted the
 send; it does not confirm that the computer received the packet or woke up.
+
+## Features
+
+- Receives wake requests over an authenticated, TLS-protected MQTT connection.
+- Checks each request against the configured gateway and target identifiers.
+- Sends a Wake-on-LAN magic packet as a UDP broadcast.
+- Publishes a result event for each valid, identifiable request.
+- Supports up to three configured Wi-Fi networks and synchronizes time for TLS.
+- Provides a command-line client with a dry-run option.
+
+## Getting started
 
 ## Prerequisites
 

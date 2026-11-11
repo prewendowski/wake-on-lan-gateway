@@ -27,10 +27,24 @@ add_executable(firmware
 )
 
 if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/include/config.hpp")
-    message(FATAL_ERROR "include/config.hpp must not exist in the source tree; run scripts/generate_config.py to produce build/generated/config.hpp")
+    message(FATAL_ERROR "include/config.hpp must not exist in the source tree")
 endif()
-if (NOT EXISTS "${CMAKE_CURRENT_BINARY_DIR}/generated/config.hpp")
-    message(FATAL_ERROR "Generate configuration first: python3 scripts/generate_config.py --output ${CMAKE_CURRENT_BINARY_DIR}/generated/config.hpp")
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set(FIRMWARE_CONFIG_FILE "${CMAKE_CURRENT_SOURCE_DIR}/config.conf" CACHE FILEPATH "Local firmware configuration")
+set(CONFIG_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/config.hpp")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${FIRMWARE_CONFIG_FILE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/config.hpp.in"
+    "${CMAKE_CURRENT_SOURCE_DIR}/scripts/generate_config.py"
+    "${CONFIG_HEADER}"
+)
+execute_process(
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/generate_config.py"
+        --config "${FIRMWARE_CONFIG_FILE}" --output "${CONFIG_HEADER}"
+    RESULT_VARIABLE CONFIG_RESULT
+)
+if (NOT CONFIG_RESULT STREQUAL "0")
+    message(FATAL_ERROR "Firmware configuration generation failed")
 endif()
 set(FIRMWARE_CA_FILE "${CMAKE_CURRENT_SOURCE_DIR}/secrets/ca.crt" CACHE FILEPATH "Local CA certificate")
 file(READ "${FIRMWARE_CA_FILE}" FIRMWARE_CA_PEM)

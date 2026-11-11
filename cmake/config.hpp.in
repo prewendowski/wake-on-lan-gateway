@@ -17,7 +17,7 @@ inline constexpr WifiNetwork wifi_networks[] = {
 
 inline constexpr const char* broker_host = "broker.example.invalid";
 inline constexpr unsigned broker_port = 8883;
-inline constexpr bool mqtt_enabled = false;
+inline constexpr bool mqtt_enabled = true;
 inline constexpr const char* mqtt_username = "YOUR_MQTT_USERNAME";
 inline constexpr const char* mqtt_password = "";
 inline constexpr const char* tls_server_name = "YOUR_TLS_SERVER_NAME";

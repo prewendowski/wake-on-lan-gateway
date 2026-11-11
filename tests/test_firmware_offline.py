@@ -86,9 +86,10 @@ CHECKS
         binary = Path(directory) / "check"
         cpp.write_text(source)
         subprocess.run(["g++", "-std=c++23", "-Wall", "-Wextra", "-Werror",
-                        "-fsanitize=address,undefined", "-I", str(root / "include"), "-I", str(root.parent.parent / "include"),
+                        "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined",
+                        "-I", str(root / "include"),
                         str(cpp), "-o", str(binary)], check=True)
-        result = subprocess.run([str(binary)], check=True, capture_output=True, text=True)
+        result = subprocess.run([str(binary)], check=True, stdout=subprocess.PIPE, text=True)
         assert json.loads(result.stdout)["command_id"] == 'quote"slash\\'
     print(f"PASS: {len(vectors)} shared cases, all two-fragment splits, boundaries, 10000 fuzz inputs, JSON encoding; ASan/UBSan")
 

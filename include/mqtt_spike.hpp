@@ -244,10 +244,6 @@ namespace mqtt_spike
 												 static_cast<long long>(tls_time::now(nullptr)));
 			clock_reported = true;
 		}
-		if (!network::dns_state.resolved)
-		{
-			return;
-		}
 		if (client != nullptr && mqtt_client_is_connected(client))
 		{
 			if (!subscribed && !subscription_pending && time_reached(retry_at))
@@ -285,7 +281,7 @@ namespace mqtt_spike
 			}
 			return;
 		}
-		if (!time_reached(retry_at))
+		if (!network::dns_state.resolved || !time_reached(retry_at))
 		{
 			return;
 		}
@@ -302,10 +298,6 @@ namespace mqtt_spike
 		if (client == nullptr)
 		{
 			client = mqtt_client_new();
-			if (client != nullptr)
-			{
-				mqtt_set_inpub_callback(client, incoming_publish, incoming_data, nullptr);
-			}
 		}
 		if (client == nullptr)
 		{
@@ -338,6 +330,8 @@ namespace mqtt_spike
 			return;
 		}
 		mbedtls_ssl_conf_dbg(const_cast<mbedtls_ssl_config*>(context->conf), tls_debug, nullptr);
+		// lwIP resets the client in mqtt_client_connect, including its callbacks.
+		mqtt_set_inpub_callback(client, incoming_publish, incoming_data, nullptr);
 		app_log::write<app_log::Level::info>("event=MQTT_TLS_CONNECTING\n");
 	}
 

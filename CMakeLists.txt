@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
+set(PICO_BOARD pico2_w CACHE STRING "Pico SDK target board")
+
 if (NOT DEFINED ENV{PICO_SDK_PATH} OR NOT EXISTS "$ENV{PICO_SDK_PATH}/external/pico_sdk_import.cmake")
     message(FATAL_ERROR "PICO_SDK_PATH must point to an initialized Pico SDK checkout (version 2.3.1 or newer).")
 endif()
@@ -10,6 +12,8 @@ if (PICO_SDK_VERSION_STRING VERSION_LESS "2.3.1")
 endif()
 
 project(wake_on_lan_gateway LANGUAGES C CXX ASM)
+
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 set(CMAKE_C_STANDARD 17)
 set(CMAKE_CXX_STANDARD 23)
@@ -35,6 +39,8 @@ configure_file(cmake/ca_cert.hpp.in generated/ca_cert.hpp @ONLY)
 
 target_include_directories(firmware PRIVATE include ${CMAKE_CURRENT_BINARY_DIR}/generated)
 
+# MQTT callbacks run beneath lwIP and mbedTLS stack frames.
+target_compile_definitions(firmware PRIVATE PICO_STACK_SIZE=0x1000)
 target_link_libraries(firmware
     pico_stdlib
     pico_cyw43_arch_lwip_poll

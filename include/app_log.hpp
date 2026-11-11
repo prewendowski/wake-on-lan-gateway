@@ -43,8 +43,12 @@ namespace app_log
 			char buffer[256];
 			std::va_list args;
 			va_start(args, fmt);
-			std::vsnprintf(buffer, sizeof(buffer), fmt, args);
+			const int length = std::vsnprintf(buffer, sizeof(buffer), fmt, args);
 			va_end(args);
+			if (length < 0)
+			{
+				return;
+			}
 			if (tls_time::ready())
 			{
 				const std::time_t timestamp = tls_time::now(nullptr);

@@ -103,7 +103,9 @@ def main():
     print(json.dumps(event if event is not None else {
         "command_id": request["command_id"], "status": "UNKNOWN"
     }))
-    return 0 if event is not None else 2
+    if event is None:
+        return 2
+    return {"MAGIC_PACKET_SENT": 0, "FAILED": 3, "REJECTED": 4}[event["status"]]
 
 
 if __name__ == "__main__":

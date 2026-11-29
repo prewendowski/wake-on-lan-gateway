@@ -46,8 +46,10 @@ def generate(source, template):
     for section in sections:
         ssid = config[section]["ssid"]
         password = config[section]["password"]
-        if not ssid or len(ssid.encode("utf-8")) > 32 or len(password.encode("utf-8")) > 63:
-            raise ValueError("Wi-Fi SSID is empty or a field exceeds supported length")
+        if not isinstance(ssid, str) or not 1 <= len(ssid.encode("utf-8")) <= 32:
+            raise ValueError("Wi-Fi SSID must be 1-32 UTF-8 bytes")
+        if not isinstance(password, str) or not 8 <= len(password.encode("utf-8")) <= 63:
+            raise ValueError("Wi-Fi password must be 8-63 UTF-8 bytes")
         if "\0" in ssid or "\0" in password:
             raise ValueError("Wi-Fi fields must not contain NUL")
         networks.append("    {" + cpp_string(ssid) + ", " + cpp_string(password) + "},")
@@ -155,7 +157,8 @@ def main():
             "IDs must be 1-64 printable ASCII characters without /+#",
             "Expected one to three numbered Wi-Fi sections",
             "Wi-Fi section numbers must start at 1 without gaps",
-            "Wi-Fi SSID is empty or a field exceeds supported length",
+            "Wi-Fi SSID must be 1-32 UTF-8 bytes",
+            "Wi-Fi password must be 8-63 UTF-8 bytes",
             "Wi-Fi fields must not contain NUL",
             "Invalid wired MAC",
             "Invalid server name",

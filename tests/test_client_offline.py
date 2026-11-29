@@ -91,7 +91,8 @@ def main():
             result = json.loads(output.getvalue())
             statuses = {"success": "MAGIC_PACKET_SENT", "duplicate_suback": "MAGIC_PACKET_SENT",
                         "failed_event": "FAILED", "rejected_event": "REJECTED"}
-            assert code == (0 if scenario in statuses else 2)
+            assert code == {"MAGIC_PACKET_SENT": 0, "FAILED": 3, "REJECTED": 4}.get(
+                result["status"], 2)
             assert result["status"] == statuses.get(scenario, "UNKNOWN")
             assert len(published) <= 1
             assert "password" not in output.getvalue()

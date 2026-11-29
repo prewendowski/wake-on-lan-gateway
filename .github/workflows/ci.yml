@@ -31,7 +31,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib openssl clang-tidy-21
+          sudo apt-get install -y cmake ninja-build gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib openssl
       - name: Fetch Pico SDK
         run: git clone --depth 1 --branch 2.3.1 --recurse-submodules https://github.com/raspberrypi/pico-sdk.git "$RUNNER_TEMP/pico-sdk"
       - name: Build firmware with sample configuration
@@ -49,4 +49,4 @@ jobs:
           arm-none-eabi-size build-ci/firmware.elf
       - name: Run clang-tidy (informational)
         continue-on-error: true
-        run: python3 scripts/run_clang_tidy.py --build-dir build-ci --clang-tidy clang-tidy-21
+        run: python3 scripts/run_clang_tidy.py --build-dir build-ci --clang-tidy clang-tidy-18

@@ -21,7 +21,7 @@ send; it does not confirm that the computer received the packet or woke up.
 - Receives wake requests over an authenticated, TLS-protected MQTT connection.
 - Checks each request against the configured gateway and target identifiers.
 - Sends a Wake-on-LAN magic packet as a UDP broadcast.
-- Publishes a result event for each valid, identifiable request.
+- Attempts to publish a result event for each valid, identifiable request.
 - Supports up to three configured Wi-Fi networks and synchronizes time for TLS.
 - Provides a command-line client with a dry-run option.
 
@@ -33,13 +33,13 @@ send; it does not confirm that the computer received the packet or woke up.
   supported and enabled in its firmware and operating system.
 - A Wi-Fi network accessible to the Pico. The firmware connects using WPA2 AES
   authentication.
-- An MQTT broker reachable by the Pico and client, with TLS enabled, a server
+- An MQTT broker reachable by the Pico and client, offering TLS 1.2, a server
   certificate, and username/password authentication. Obtain the PEM CA
   certificate that verifies the broker's certificate.
 - DNS and NTP access from the Pico, plus network access to the broker. NTP
   normally uses UDP port 123; the default server is `pool.ntp.org` and a local
   server can be configured instead.
-- CMake 3.16 or newer, Python 3, Ninja or Make, and an ARM embedded toolchain
+- CMake 3.16 or newer, Python 3.9 or newer, Ninja or Make, and an ARM embedded toolchain
   with C++23 support (`arm-none-eabi-gcc` and `arm-none-eabi-g++`).
 - Raspberry Pi Pico SDK 2.3.1 or newer, including its initialized submodules.
   Set `PICO_SDK_PATH` to the SDK checkout.
@@ -72,7 +72,7 @@ password. The configuration generator accepts these fields:
 | `broker` | `tls_server_name` | Name checked against the broker certificate and sent as TLS server name; defaults to `broker_host`. |
 | `broker` | `ntp_server` | NTP server name or address; defaults to `pool.ntp.org`. |
 | `broker` | `mqtt_enabled` | Boolean, defaults to `true`. When false, the gateway cannot receive wake commands. |
-| `wifi.1` through `wifi.3` | `ssid`, `password` | One to three networks, numbered consecutively from `wifi.1`. Both keys are required; the SSID must be nonempty and at most 32 UTF-8 bytes, and the password at most 63 UTF-8 bytes. |
+| `wifi.1` through `wifi.3` | `ssid`, `password` | One to three networks, numbered consecutively from `wifi.1`. Both keys are required; the SSID must be 1-32 UTF-8 bytes, and the WPA2 passphrase 8-63 UTF-8 bytes. |
 
 Gateway and target IDs must contain 1-64 printable ASCII characters, excluding
 `/`, `+` and `#`. Server names must be nonempty printable ASCII without spaces.
@@ -93,6 +93,10 @@ is a different address. Before connecting to MQTT, the Pico obtains the current
 time using SNTP so it can check certificate validity dates. It must be able to
 resolve and reach the configured NTP server as well as the broker. A CA file is
 required at CMake configuration time even if MQTT is disabled.
+SNTP is not authenticated: use a time source and network appropriate to your
+trust environment. Initial MQTT connection waits for time synchronization. After
+Wi-Fi loss, the firmware continues advancing its last synchronized time until
+SNTP updates it again.
 
 ## Build and flash
 
@@ -156,6 +160,11 @@ to subscribe to commands and publish events, and the client permission to
 publish commands and subscribe to events. Use broker access controls to limit
 who can issue wake commands.
 
+Commands are not exactly-once: MQTT QoS 1 can redeliver a request, and the
+gateway does not deduplicate command IDs. Never publish commands as retained
+messages; clear any stale retained command before bringing the gateway online,
+as it can be delivered again on subscription.
+
 The client prints the matching event with `MAGIC_PACKET_SENT`, `FAILED`, or
 `REJECTED` status. `MAGIC_PACKET_SENT` means the UDP send was accepted;
 `FAILED` indicates a send failure, and `REJECTED` indicates an invalid or
@@ -163,6 +172,43 @@ unauthorized command. If no matching event arrives before the timeout, the
 client prints `UNKNOWN`; this does not establish whether a packet was sent.
 Some malformed requests cannot produce an event if their identifying fields
 cannot be recovered.
+The gateway attempts to publish the event, but an MQTT failure can prevent its
+delivery even after the UDP send is accepted. CLI exit codes: `0` = packet send
+accepted, `2` = no result received, `3` = packet send failed, `4` = request
+rejected. Argument and configuration errors can also return a nonzero code.
+
+### Reconnection
+
+The gateway tries configured Wi-Fi networks in order until one acquires an IP
+address. A connected network without a route to the broker does not trigger
+Wi-Fi slot failover. After Wi-Fi loss, it retries the configured networks;
+after an unsuccessful MQTT connection callback it waits three minutes before
+retrying. Check the serial logs for Wi-Fi, DNS, time, TLS, and MQTT events.
+
+## Verification
+
+Run the offline checks from the repository root with Python 3.9+ and a host
+`g++` supporting C++23 and address/undefined-behavior sanitizers:
+
+```sh
+python3 -B tests/test_firmware_offline.py
+python3 -B tests/test_client_offline.py
+python3 -B tests/test_generate_config.py
+```
+
+These exercise portable logic, mocked client behavior, and configuration
+generation; they do not test a real network or board. CI also cross-builds the
+firmware with sample inputs. Neither a host test nor a cross-build proves
+hardware behavior.
+
+For board-level investigation, `tests/verify_hardware.py --help` describes the
+serial device, Pico IP, capture interface, output directory, and client
+configuration arguments. It requires the client dependency, access to UART,
+`dumpcap` and `tshark`, and permission to capture traffic. The capture point must
+see the Pico's UDP traffic. Its `REVIEW_REQUIRED` result calls for manual
+evidence review; capture alone does not prove target receipt or wake. See
+`tests/capture-tools.env.example` for capture executable overrides. Run it only
+on a network and target you are authorized to test.
 
 ## Project structure
 
@@ -174,3 +220,7 @@ cannot be recovered.
 - `scripts/` - configuration generator, MQTT command client and standalone
   Wake-on-LAN sender.
 - `tests/` - host tests and hardware verification tools.
+
+## License
+
+This project is licensed under the MIT License.

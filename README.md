@@ -1,5 +1,7 @@
 # Wake-on-LAN Gateway
 
+[![Build and checks](https://github.com/prewendowski/wake-on-lan-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/prewendowski/wake-on-lan-gateway/actions/workflows/ci.yml)
+
 Wake a wired computer remotely through MQTT using a Raspberry Pi Pico 2 W.
 
 ## Overview
@@ -213,9 +215,9 @@ on a network and target you are authorized to test.
 ## Project structure
 
 - `src/` - entry point and TLS time support.
-- `include/` - network, MQTT, TLS configuration and firmware integration;
-  `include/ddcp/portable/` groups platform-independent command and Wake-on-LAN
-  logic separately from Pico-specific networking code.
+- `include/` - network, MQTT, TLS configuration and firmware integration.
+  - `include/ddcp/portable/` groups platform-independent command and Wake-on-LAN
+    logic separately from Pico-specific networking code.
 - `cmake/` - templates for generated configuration and CA headers.
 - `scripts/` - configuration generator, MQTT command client and standalone
   Wake-on-LAN sender.
